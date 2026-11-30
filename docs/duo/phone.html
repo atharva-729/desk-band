@@ -57,6 +57,11 @@
   <div id="train" class="hidden">
     <div class="prompt"><div class="big" id="pBig">…</div><div class="where" id="pWhere"></div><div class="dots" id="dots"></div></div>
     <div class="small" style="text-align:center" id="pNote">Tap firmly, the same way you'll play. Keep the phone where it is.</div>
+    <div class="card" style="margin-top:10px">
+      <div class="small"><b>If taps are being heard when you didn't tap, slide right.</b> If your real taps are missed, slide left.</div>
+      <div class="lbl" style="margin-top:6px">Sensitivity <span id="sensTxt2"></span></div>
+      <input type="range" id="sens2" min="3" max="40" step="1" value="10">
+    </div>
     <button class="ghost" id="redo" style="margin-top:10px">Start the taps again</button>
   </div>
 
@@ -71,7 +76,7 @@
     <div class="small" style="text-align:center;margin-top:6px" id="counts">0 taps sent</div>
     <div class="card">
       <div class="lbl">Pick your instrument</div>
-      <div class="small">One instrument each. Tap any free one to switch. Taken ones are blacked out.</div>
+      <div class="small">Take as many as you like: tap a free one to add it, tap one of yours to drop it. Taken ones are blacked out.</div>
       <div class="picker" id="picker"></div>
     </div>
     <div class="card">
@@ -107,7 +112,8 @@
   $("typeRoom").classList.toggle("hidden", !!room);
   $("code").oninput = () => { room = Relay.cleanRoom($("code").value); $("roomTxt").textContent = room || "–"; };
   try { const s = localStorage.getItem("duo.sens"); if (s) $("sens").value = s; $("feltOn").checked = localStorage.getItem("duo.felt") === "1"; } catch {}
-  $("sens").oninput = () => { $("sensTxt").textContent = "· " + $("sens").value; if (det) det.thrMult = +$("sens").value; try { localStorage.setItem("duo.sens", $("sens").value); } catch {} };
+  $("sens").oninput = () => { $("sens2").value = $("sens").value; $("sensTxt").textContent = $("sensTxt2").textContent = "· " + $("sens").value; if (det) det.thrMult = +$("sens").value; try { localStorage.setItem("duo.sens", $("sens").value); } catch {} };
+  $("sens2").oninput = () => { $("sens").value = $("sens2").value; $("sens").oninput(); };   // the training screen's copy of the same slider
   $("feltOn").onchange = () => { try { localStorage.setItem("duo.felt", $("feltOn").checked ? "1" : "0"); } catch {} };
   $("sens").oninput();
 
@@ -253,7 +259,7 @@
   function showRole() {
     const keys = link.role || [], r = ROLES.find((x) => x.key === keys[0]);
     for (const id of ["role", "zt", "zl"]) $(id).style.setProperty("--c", r ? r.color : "");
-    $("roleName").textContent = r ? r.name : link.role ? "No instrument free" : "…";
+    $("roleName").textContent = r ? keys.map((k) => (ROLES.find((x) => x.key === k) || { name: k }).name).join(" + ") : link.role ? "No instrument free" : "…";
     $("roleHow").textContent = r ? r.how : link.role ? "All 8 are taken. You can pick one as soon as someone leaves." : "Waiting for the stage";
     $("zt").firstChild.textContent = r ? `TABLE: ${r.table}` : "TABLE";
     $("zl").firstChild.textContent = r ? `LAPTOP: ${r.laptop}` : "LAPTOP";

@@ -16,7 +16,11 @@
   const S = window.__band = { room, broker: null, log: [], clicks: 0, dropped: 0 };
 
   function showJoin() {
-    const u = new URL("phone.html", location.href);
+    // A stage run from this computer (localhost) still sends phones to the live phone page: phones on mobile data
+    // can't open localhost, and they meet the stage on the same public relay with the room code anyway.
+    // ?phones=here keeps phones on this computer's copy (the e2e test uses that).
+    const local = q.get("phones") !== "here" && (location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
+    const u = new URL("phone.html", local ? "https://atharva-729.github.io/desk-band/band/" : location.href);
     u.hash = ""; u.search = `?r=${room}&b=${brokerIx}&v=10`;   // v: a new address each version, so phones don't use a cached old page
     $("code").textContent = room; $("joinUrl").textContent = u.href; $("brokerName").textContent = R.BROKERS[brokerIx].name;
     try { const qr = qrcode(0, "M"); qr.addData(u.href); qr.make(); $("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }

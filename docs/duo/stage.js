@@ -16,8 +16,12 @@
   const S = window.__band = { room, broker: null, log: [], clicks: 0, dropped: 0 };
 
   function showJoin() {
-    const u = new URL("phone.html", location.href);
-    u.hash = ""; u.search = `?r=${room}&b=${brokerIx}&v=2`;   // v: a new address each version, so phones don't use a cached old page
+    // A stage run from this computer (localhost) still sends phones to the live phone page: phones on mobile data
+    // can't open localhost, and they meet the stage on the same public relay with the room code anyway.
+    // ?phones=here keeps phones on this computer's copy (the e2e test uses that).
+    const local = q.get("phones") !== "here" && (location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
+    const u = new URL("phone.html", local ? "https://atharva-729.github.io/desk-band/duo/" : location.href);
+    u.hash = ""; u.search = `?r=${room}&b=${brokerIx}&v=3`;   // v: a new address each version, so phones don't use a cached old page
     $("code").textContent = room; $("joinUrl").textContent = u.href; $("brokerName").textContent = R.BROKERS[brokerIx].name;
     try { const qr = qrcode(0, "M"); qr.addData(u.href); qr.make(); $("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
     catch { $("qr").textContent = "(QR code didn't load: open the address below on the phone)"; }
@@ -190,7 +194,8 @@
     r.q(".mute").onclick = () => { r.muted = !r.muted; r.q(".mute").textContent = r.muted ? "Muted" : "Mute"; r.q(".mute").classList.toggle("muted", r.muted); if (r.bus) r.bus.gain.setTargetAtTime(busGain(r, beatAt(ctx.currentTime)), ctx.currentTime, 0.03); };
     $("roles").appendChild(el);
   });
-  // One instrument per phone. Tapping a free one switches to it; others' instruments are off limits (first come, first served).
+  // Several instruments per phone (3 people can still play all 8). Tapping a free one adds it, tapping your own drops it;
+  // others' instruments are off limits (first come, first served). A knock plays every instrument the phone has.
   function take(p, r) { r.player = p.id; r.mem = {}; r.lastSlot = -1e9; p.roles.add(r.k); }
   function drop(p, r) { if (r.player === p.id) r.player = null; p.roles.delete(r.k); }
   function assign(p) { if (!p.roles.size) { const r = roles.find((x) => !x.player); if (r) take(p, r); } }
@@ -222,9 +227,10 @@
     if (m.rtt != null) p.rtt = m.rtt;
     if (m.t === "ping") { send(T.to(id), { t: "pong", ts: m.ts }); return; }
     if (m.t === "join") { assign(p); tellRole(p); return; }
-    if (m.t === "pick") {   // switch to another instrument, only a free one: one instrument per person
+    if (m.t === "pick") {   // several instruments per person: tap a free one to add it, tap one of yours to drop it
       const r = roleByKey(m.k);
-      if (r && !r.player) { for (const k of [...p.roles]) drop(p, roles[k]); take(p, r); }
+      if (r && r.player === p.id) drop(p, r);
+      else if (r && !r.player) take(p, r);
       tellRole(p); hello(); return;
     }
     if (m.t === "hit") { if (m.f) p.felt++; const z = m.z === "l" ? "laptop" : "table"; p[z]++; hit(p, Math.max(0.15, Math.min(1, +m.v || 0.5)), z); }

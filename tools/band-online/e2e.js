@@ -44,7 +44,7 @@ const FAKE_MOTION = `
 (async () => {
   const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "band-e2e-"));
   fs.mkdirSync(out, { recursive: true });
-  const port = 8300 + Math.floor(Math.random() * 50), srv = await serve(port), base = `http://127.0.0.1:${port}/band/`;
+  const port = 8300 + Math.floor(Math.random() * 50), srv = await serve(port), base = `http://127.0.0.1:${port}/band/?phones=here`;
   const wav = knockWav(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "band-mic-")), "knocks.wav"));
   const chrome = await launch(["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`]);
   let failed = 0;
