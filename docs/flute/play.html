@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0e14">
+<title>Play the flute</title>
+<style>
+  :root { --bg:#0d0e14; --panel:#181a24; --line:#2b2e3c; --ink:#f3f4f8; --dim:#9297ab; --ok:#3dd6a3; --warn:#ffc23d;
+          --bad:#ff5a6a; --c:#5aa8ff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 -apple-system, system-ui, "Segoe UI", sans-serif;
+         min-height:100vh; min-height:100dvh; user-select:none; -webkit-user-select:none; overflow-x:hidden; }
+  section { min-height:100vh; min-height:100dvh; padding:18px 18px calc(28px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; }
+  .hidden { display:none !important; }
+  h1 { font-size:34px; line-height:1.05; margin:6px 0 6px; letter-spacing:-.5px; }
+  h1 em { font-style:normal; color:var(--c); }
+  .lead { color:var(--dim); font-size:16px; margin:0 0 14px; }
+  button { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:16px;
+           padding:15px; width:100%; font-weight:700; cursor:pointer; }
+  button.go { background:var(--c); border-color:var(--c); color:#0d0e14; font-size:20px; padding:18px; }
+  button.warn { background:var(--warn); border-color:var(--warn); color:#0d0e14; }
+  button.link { background:none; border:0; color:var(--dim); font-weight:600; padding:10px; text-decoration:underline; }
+  input[type=text] { font:inherit; font-size:18px; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:14px;
+           padding:14px; width:100%; user-select:text; -webkit-user-select:text; }
+  .lbl { color:var(--dim); font-size:13px; margin:0 0 6px; }
+  .spacer { flex:1; min-height:12px; }
+  .small { color:var(--dim); font-size:13px; text-align:center; margin-top:10px; }
+
+  /* rules */
+  .rules { display:grid; gap:8px; margin:6px 0 16px; }
+  .rule { display:flex; gap:12px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:11px 12px; font-size:15px; }
+  .rule .ic { font-size:24px; width:30px; text-align:center; flex:none; }
+  .rule.no { border-color:#4a2530; }
+  .rule b { color:#fff; }
+
+  /* top strip: who you are + link */
+  #top { position:fixed; top:0; left:0; right:0; z-index:5; display:flex; gap:8px; align-items:center; justify-content:space-between;
+         padding:10px 14px; padding-top:calc(10px + env(safe-area-inset-top)); pointer-events:none; }
+  #me { font-weight:800; font-size:15px; padding:6px 12px; border-radius:20px; background:var(--c); color:#0d0e14; }
+  #net { font-size:12px; color:var(--dim); display:flex; align-items:center; gap:6px; background:rgba(13,14,20,.7); padding:5px 10px; border-radius:20px; }
+  #net i { width:9px; height:9px; border-radius:50%; background:var(--warn); }
+  #net.ok i { background:var(--ok); } #net.bad { color:var(--warn); }
+
+  /* setup */
+  #sSetup { padding-top:calc(58px + env(safe-area-inset-top)); text-align:center; }
+  .dots { display:flex; gap:8px; justify-content:center; margin-bottom:6px; }
+  .dots i { width:34px; height:6px; border-radius:3px; background:var(--line); }
+  .dots i.on { background:var(--c); } .dots i.done { background:var(--ok); }
+  .stepno { color:var(--dim); font-size:13px; letter-spacing:1px; text-transform:uppercase; }
+  #suTitle { font-size:40px; font-weight:900; line-height:1.05; margin:4px 0 4px; letter-spacing:-.5px; }
+  #suHint { color:var(--dim); font-size:17px; min-height:48px; margin:0 6px; }
+  #pic { width:100%; max-width:340px; margin:6px auto 0; display:block; }
+  .ringwrap { position:relative; width:130px; height:130px; margin:6px auto 0; }
+  .ringwrap svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .ringwrap .txt { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:800; padding:18px; line-height:1.15; }
+  #blowMeter { height:22px; background:#08090d; border-radius:11px; overflow:hidden; margin:14px 10px 0; border:1px solid var(--line); }
+  #blowMeter i { display:block; height:100%; width:0; background:var(--c); transition:width .05s; }
+  #suTips { text-align:left; margin-top:12px; }
+  .yay { font-size:44px; font-weight:900; margin-top:20px; }
+
+  /* play */
+  #sPlay { padding-top:calc(58px + env(safe-area-inset-top)); transition:background .12s; }
+  .stage { flex:1; display:grid; grid-template-columns:1fr 92px; gap:14px; min-height:0; }
+  .big { display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; }
+  #pNote { font-size:150px; font-weight:900; line-height:1; letter-spacing:-4px; color:var(--dim); transition:color .08s, transform .08s; }
+  #pNote.on { color:var(--c); transform:scale(1.06); }
+  #pHint { font-size:19px; font-weight:700; min-height:54px; margin-top:12px; }
+  .ladder { position:relative; display:flex; flex-direction:column-reverse; gap:5px; }
+  .ladder div.n { flex:1; border-radius:12px; background:var(--panel); border:2px solid var(--line); display:flex; align-items:center;
+                  justify-content:center; font-weight:800; font-size:18px; color:var(--dim); min-height:38px; }
+  .ladder div.n.cur { border-color:var(--c); color:var(--ink); }
+  .ladder div.n.cur.on { background:var(--c); color:#0d0e14; box-shadow:0 0 24px var(--c); }
+  .ladder .mk { position:absolute; left:-12px; width:8px; height:8px; margin-top:-4px; border-radius:50%; background:var(--ink); }
+  .ladder .lab { position:absolute; right:100%; margin-right:16px; font-size:12px; color:var(--dim); white-space:nowrap; }
+  details { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-top:12px; font-size:15px; }
+  details summary { font-weight:700; cursor:pointer; }
+  details ul { margin:8px 0 0; padding-left:20px; } details li { margin:6px 0; }
+  .row { display:flex; gap:10px; margin-top:10px; } .row > * { flex:1; }
+  #micWarn { margin-bottom:10px; font-size:18px; }
+</style>
+</head>
+<body>
+  <div id="top" class="hidden"><span id="me" class="hidden"></span><span id="net"><i></i><span id="netTxt">connecting…</span></span></div>
+
+  <!-- no room in the address: type the code from the big screen -->
+  <section id="sJoin" class="hidden">
+    <h1>Play the <em>flute</em></h1>
+    <p class="lead">Scan the QR code on the big screen, or type the code shown under it.</p>
+    <input type="text" id="code" placeholder="Code, e.g. K7QXM" autocapitalize="characters" autocomplete="off" maxlength="8">
+    <div style="height:12px"></div>
+    <button id="codeGo" class="go" disabled>Join</button>
+    <div class="spacer"></div>
+    <button class="link" id="beStage">This is the big screen (host)</button>
+  </section>
+
+  <section id="sWelcome" class="hidden">
+    <h1>Play the <em>flute</em><br>in 10 seconds</h1>
+    <p class="lead">Your phone is the flute. <b style="color:var(--ink)">The sound comes out of the big screen</b>, not your phone.</p>
+    <div class="rules">
+      <div class="rule"><span class="ic">🌬️</span><span><b>Blow across the bottom edge</b>, where the charger goes. Like blowing over a bottle.</span></div>
+      <div class="rule"><span class="ic">↕️</span><span><b>Point it down</b> for low notes, <b>up</b> for high notes.</span></div>
+      <div class="rule no"><span class="ic">🚫</span><span><b>Don't hum, sing or talk</b> into it. It only hears air.</span></div>
+      <div class="rule no"><span class="ic">🚫</span><span><b>Don't cover the bottom edge</b> with your fingers, and keep this page open.</span></div>
+    </div>
+    <div class="lbl">Your name on the big screen (optional)</div>
+    <input type="text" id="name" placeholder="e.g. Sam" maxlength="16" autocomplete="off">
+    <div class="spacer"></div>
+    <button id="start" class="go">Let's go</button>
+    <div class="small">It will ask for <b>motion</b> and the <b>microphone</b>: tap <b>Allow</b> both times.</div>
+  </section>
+
+  <section id="sSetup" class="hidden">
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="stepno" id="suNo">Step 1 of 3</div>
+    <div id="suTitle">Point it DOWN</div>
+    <div id="suHint"></div>
+    <svg id="pic" viewBox="0 0 300 210" aria-hidden="true">
+      <defs><radialGradient id="glow"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+      <!-- head, facing right -->
+      <path d="M70 40 C 30 40 18 78 22 110 C 25 140 40 165 70 170 L 98 170 L 100 150 C 108 150 116 146 116 138 L 116 128 L 122 124 L 116 118 L 120 112 L 116 106 L 126 96 C 120 84 116 74 112 62 C 104 48 90 40 70 40 Z" fill="#2c3040"/>
+      <circle cx="98" cy="82" r="4" fill="#9297ab"/>
+      <!-- the phone, rotated about the lips -->
+      <g id="phoneG">
+        <rect x="120" y="111" width="140" height="22" rx="6" fill="var(--c)"/>
+        <rect x="132" y="114" width="118" height="16" rx="3" fill="#0d0e14" opacity=".35"/>
+        <circle cx="124" cy="122" r="7" fill="url(#glow)" id="micDot"/>
+        <text x="190" y="104" text-anchor="middle" font-size="13" fill="#9297ab" font-family="system-ui">bottom edge at your lips</text>
+      </g>
+      <!-- breath -->
+      <g id="wind" stroke="#cfe6ff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0">
+        <path d="M128 132 q 14 6 28 2"/><path d="M128 140 q 18 8 36 3"/><path d="M128 148 q 12 5 24 2"/>
+      </g>
+      <!-- direction arrow at the far end -->
+      <g id="arrow" fill="var(--c)"><path id="arrowPath" d=""/></g>
+    </svg>
+    <div class="ringwrap" id="ringWrap">
+      <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#232633" stroke-width="10"/>
+        <circle id="ring" cx="60" cy="60" r="52" fill="none" stroke="var(--ok)" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
+      <div class="txt" id="ringTxt"></div>
+    </div>
+    <div id="blowMeter" class="hidden"><i></i></div>
+    <div id="suTips" class="hidden">
+      <div class="rule"><span class="ic">👄</span><span><b>Closer:</b> lips almost touching the bottom edge.</span></div>
+      <div class="rule" style="margin-top:8px"><span class="ic">💨</span><span><b>Harder:</b> like blowing out birthday candles.</span></div>
+      <div class="rule no" style="margin-top:8px"><span class="ic">🚫</span><span><b>No humming:</b> just air, no voice.</span></div>
+    </div>
+    <div class="yay hidden" id="yay">🎉 You're playing!</div>
+    <div class="spacer"></div>
+    <button class="link hidden" id="skipBlow">Skip this step</button>
+  </section>
+
+  <section id="sPlay" class="hidden">
+    <button id="micWarn" class="warn hidden">Mic stopped: tap here to fix it</button>
+    <div class="stage">
+      <div class="big">
+        <div id="pNote">–</div>
+        <div id="pHint"></div>
+      </div>
+      <div class="ladder" id="ladder"></div>
+    </div>
+    <details>
+      <summary>Not working?</summary>
+      <ul>
+        <li><b>No sound when I blow:</b> blow harder and closer, right on the bottom edge (charger end). The sound plays on the big screen, not on your phone.</li>
+        <li><b>Stuck on one note:</b> point it further down or up. Or redo the setup with a bigger movement.</li>
+        <li><b>Notes jump around:</b> hold your arm steadier, move only your wrist.</li>
+        <li><b>"Mic stopped":</b> tap the yellow button. Keep the screen on and stay on this page.</li>
+      </ul>
+    </details>
+    <div class="row"><button id="redo">Redo the 10-second setup</button></div>
+  </section>
+
+  <section id="sError" class="hidden">
+    <h1 id="errTitle">Something's off</h1>
+    <p class="lead" id="errText"></p>
+    <div class="spacer"></div>
+    <button class="go" onclick="location.reload()">Try again</button>
+  </section>
+
+<script src="relay.js"></script>
+<script src="link.js"></script>
+<script src="flute-core.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const C = window.FluteCore;
+  const q = new URLSearchParams(location.search);
+  const FAST = q.has("fast");                       // tests: short holds
+  const STEPS = 8, HYST = 2.5, SCALE = "pentatonic";
+  const HOLD_MS = FAST ? 300 : 900;                 // keep still this long to set a position
+  const DOWN_WAIT = FAST ? 300 : 1400;              // time to move before the first position can be taken
+  const MIN_SPAN = 30, MIN_SPAN_LATE = 20;          // degrees between down and up (relaxed after 8 s)
+  const STILL_DEG = 4, BLOW_MS = FAST ? 150 : 450;
+  const link = new PhoneLink("flute");
+  window.__link = link;
+
+  const s = { g: null, gs: null, breath: { on: false, level: 0 } };
+  const smoother = new C.VecSmoother(40);
+  let cal = null, stepper = null, tilt = null, step = null, mic = null, feats = null, det = null;
+  let lastOnMs = -1e9, lastSend = 0, setupRun = 0, playing = false;
+  const voice = [];                                 // last ~1 s of frames: loud but voice-like (humming, talking)
+  try { cal = JSON.parse(localStorage.getItem("fluteparty.cal") || "null"); } catch {}
+  const now = () => performance.now();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const show = (id) => { for (const sec of document.querySelectorAll("section")) sec.classList.toggle("hidden", sec.id !== id); window.__screen = id; };
+  const nameOf = (k) => C.noteName(C.noteFor(k, SCALE)).replace(/\d+$/, "");
+  window.__fp = { s, get step() { return step; }, get cal() { return cal; } };
+
+  // ---------- who am I (the big screen picks an animal and a colour) ----------
+  function showMe(me) {
+    document.documentElement.style.setProperty("--c", me.c);
+    $("me").textContent = `${me.e} ${me.a}`; $("me").classList.remove("hidden");
+    window.__me = me;
+  }
+  link.onme = showMe;
+
+  // ---------- first screen ----------
+  if (!link.room) {
+    show("sJoin");
+    const upd = () => { $("codeGo").disabled = Relay.cleanRoom($("code").value).length < 4; };
+    $("code").addEventListener("input", upd);
+    $("codeGo").onclick = () => { const u = new URL(location.href); u.search = `?r=${Relay.cleanRoom($("code").value)}&b=0`; location.href = u.href; };
+    $("beStage").onclick = () => { location.href = new URL("./?host", location.href).href; };
+    return;
+  }
+  try { $("name").value = localStorage.getItem("fp.name") || ""; } catch {}
+  show("sWelcome");
+
+  // ---------- start: permissions, sensors, mic ----------
+  $("start").addEventListener("click", async () => {
+    const name = $("name").value.trim().slice(0, 16);
+    link.name = name; try { localStorage.setItem("fp.name", name); } catch {}
+    let motOK = typeof DeviceMotionEvent !== "undefined";
+    try { if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") await DeviceOrientationEvent.requestPermission(); } catch {}
+    try { if (motOK && typeof DeviceMotionEvent.requestPermission === "function") motOK = (await DeviceMotionEvent.requestPermission()) === "granted"; } catch { motOK = false; }
+    window.addEventListener("devicemotion", (e) => {
+      const g = e.accelerationIncludingGravity;
+      if (!g || g.x == null) return;
+      s.g = [g.x, g.y, g.z]; s.gs = smoother.push(s.g, now());
+      if (cal && stepper) { tilt = C.tiltAngles(s.gs, cal); const was = step; step = stepper.update(tilt.pos); if (step !== was) send(true); }
+    });
+    try { await startMic(); } catch (err) {
+      return fail("The microphone is blocked", "The flute needs the microphone to hear you blow. Allow it for this page (on iPhone: close this tab, scan the code again and tap Allow), then try again.");
+    }
+    keepAwake();
+    $("top").classList.remove("hidden");
+    setInterval(tick, 40);
+    setInterval(draw, 50);
+    const t0 = now();
+    while (!s.g && now() - t0 < 1500) await sleep(50);
+    if (!s.g) return fail("Motion is blocked", motOK
+      ? "This phone isn't sending its tilt. Try another browser (Safari on iPhone, Chrome on Android)."
+      : "The flute needs motion access to know where you point it. On iPhone: close this tab, scan the code again and tap Allow.");
+    if (cal) { applyCal(cal); goPlay(); } else runSetup();
+  });
+  function fail(title, text) { $("errTitle").textContent = title; $("errText").textContent = text; $("top").classList.add("hidden"); show("sError"); }
+  async function keepAwake() { try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch {} }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+
+  async function startMic() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+    await ctx.resume();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(256, 1, 1);
+    feats = new C.AudioFeatures(ctx.sampleRate); if (!det) det = new C.BreathDetector();
+    lastAudioMs = now();
+    proc.onaudioprocess = (e) => {
+      lastAudioMs = now();
+      feats.push(e.inputBuffer.getChannelData(0), now(), (f) => {
+        const was = s.breath.on, r = det.push(f);
+        s.breath = r;
+        voice.push(r.loud && !r.hiss ? 1 : 0); if (voice.length > 90) voice.shift();
+        if (r.on !== was) send(true);
+      });
+    };
+    src.connect(proc); proc.connect(ctx.destination); // output stays silent
+    mic = { stream, ctx };
+  }
+  const humming = () => voice.length > 30 && voice.reduce((a, b) => a + b, 0) / voice.length > 0.35 && !s.breath.on;
+  // The iPhone mic sometimes goes silent (screen lock, app switch, or on its own). Spot it, say so, restart from a tap.
+  let lastAudioMs = 0, fixing = false;
+  const micOK = () => !!mic && mic.ctx.state === "running" && now() - lastAudioMs < 700 &&
+    mic.stream.getAudioTracks().every((t) => t.readyState === "live");
+  async function fixMic() {
+    if (fixing || !mic || micOK()) return;
+    fixing = true;
+    try {
+      await mic.ctx.resume();
+      await sleep(400);
+      if (!micOK()) { mic.stream.getTracks().forEach((t) => t.stop()); try { await mic.ctx.close(); } catch {} await startMic(); }
+    } catch {} finally { fixing = false; }
+  }
+  document.addEventListener("click", fixMic, true);
+
+  // ---------- stream to the big screen ----------
+  // 25 a second while blowing (and just after), 4 a second when quiet, and straight away when the note or breath changes.
+  const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
+  function send(urgent) {
+    const t = now();
+    if (urgent && t - lastSend < 15) return;
+    lastSend = t;
+    const on = s.breath.on && micOK() && step != null;
+    if (on) lastOnMs = t;
+    link.send({ t: "s", midi: step == null ? null : C.noteFor(step, SCALE), step, scale: SCALE, rollMode: "vibrato",
+      on, level: on ? r2(s.breath.level) : 0, off: tilt && r2(tilt.off), pos: tilt && cal ? r2(tilt.pos / cal.span) : null, rtt: link.rtt });
+  }
+  function tick() {
+    const t = now();
+    if (s.breath.on || t - lastOnMs < 400 || t - lastSend >= 250) send(false);
+  }
+
+  function applyCal(c) {
+    cal = Object.assign(C.calibrate(c.gLow, c.gHigh), { gLow: c.gLow, gHigh: c.gHigh });
+    stepper = new C.Stepper(STEPS, cal.span, HYST);
+    step = null;
+  }
+
+  // ---------- the 10-second setup ----------
+  const PIVOT = [120, 122];
+  let picMode = "down";
+  function picFrame() {
+    // phone swings to show the move; arrow points the way
+    const t = now() / 1000;
+    let a = 0;
+    if (picMode === "down") a = 34 * Math.min(1, Math.max(0, Math.sin(t * 2.2) * 1.4 + 0.4));
+    else if (picMode === "up") a = -34 * Math.min(1, Math.max(0, Math.sin(t * 2.2) * 1.4 + 0.4));
+    $("phoneG").setAttribute("transform", `rotate(${a.toFixed(1)} ${PIVOT[0]} ${PIVOT[1]})`);
+    $("wind").setAttribute("opacity", picMode === "blow" ? (0.4 + 0.6 * Math.abs(Math.sin(t * 5))).toFixed(2) : 0);
+    $("wind").setAttribute("transform", picMode === "blow" ? `translate(${((t * 30) % 10).toFixed(1)} 0)` : "");
+    $("micDot").setAttribute("opacity", picMode === "blow" ? 1 : 0.5);
+    if (window.__screen === "sSetup") requestAnimationFrame(picFrame);
+  }
+  function arrow(dir) {
+    $("arrowPath").setAttribute("d", dir === "down" ? "M268 120 h16 v40 h10 l-18 22 l-18 -22 h10 z"
+      : dir === "up" ? "M268 124 h16 v-40 h10 l-18 -22 l-18 22 h10 z" : "");
+  }
+  function ring(frac, color, txt) {
+    $("ring").setAttribute("stroke-dashoffset", (326.7 * (1 - Math.max(0, Math.min(1, frac)))).toFixed(1));
+    $("ring").setAttribute("stroke", color);
+    $("ringTxt").textContent = txt;
+  }
+  function setStep(k, title, hint) {
+    const dots = document.querySelectorAll(".dots i");
+    dots.forEach((d, i) => { d.className = i < k ? "done" : i === k ? "on" : ""; });
+    $("suNo").textContent = `Step ${k + 1} of 3`;
+    $("suTitle").textContent = title; $("suHint").innerHTML = hint;
+  }
+  const unit = (v) => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
+  const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
+
+  // Wait until the phone is held still (and, for "up", far enough from "down"); returns the average gravity there.
+  async function holdStill(kind, ref, run) {
+    const buf = []; let held = 0, sum = [0, 0, 0], n = 0, last = now();
+    const t0 = now();
+    for (;;) {
+      await sleep(30);
+      if (run !== setupRun) return null;
+      const t = now(), dt = t - last; last = t;
+      if (!s.gs) continue;
+      const u = unit(s.gs);
+      buf.push([t, u]); while (buf.length && buf[0][0] < t - 600) buf.shift();
+      const mean = unit(buf.reduce((a, [, v]) => [a[0] + v[0], a[1] + v[1], a[2] + v[2]], [0, 0, 0]));
+      const still = buf.length > 5 && t - buf[0][0] > 400 && buf.every(([, v]) => angle(v, mean) < STILL_DEG);
+      if (kind === "down" && t - t0 < DOWN_WAIT) { ring(0, "var(--ok)", ""); continue; }
+      if (kind === "up") {
+        const need = t - t0 > 8000 ? MIN_SPAN_LATE : MIN_SPAN, got = angle(u, unit(ref));
+        if (got < need) { held = 0; sum = [0, 0, 0]; n = 0; ring(got / need, "var(--warn)", "Further up ⬆"); continue; }
+      }
+      if (still) { held += dt; for (let i = 0; i < 3; i++) sum[i] += s.g[i]; n++; }
+      else { held = 0; sum = [0, 0, 0]; n = 0; }
+      ring(held / HOLD_MS, "var(--ok)", still ? "Hold still…" : "Keep it still");
+      if (held >= HOLD_MS && n > 3) { ring(1, "var(--ok)", "✓"); return sum.map((v) => v / n); }
+    }
+  }
+
+  async function runSetup() {
+    const run = ++setupRun;
+    playing = false; cal = null; stepper = null; step = null; tilt = null;
+    show("sSetup"); requestAnimationFrame(picFrame);
+    $("ringWrap").classList.remove("hidden"); $("blowMeter").classList.add("hidden");
+    $("suTips").classList.add("hidden"); $("yay").classList.add("hidden"); $("skipBlow").classList.add("hidden"); $("pic").classList.remove("hidden");
+
+    picMode = "down"; arrow("down");
+    setStep(0, "Point it DOWN", "Bottom edge at your lips, the other end pointing at the floor. Then <b>hold still</b>.");
+    const gLow = await holdStill("down", null, run); if (!gLow) return;
+    await sleep(FAST ? 50 : 350); if (run !== setupRun) return;
+
+    picMode = "up"; arrow("up");
+    setStep(1, "Now point it UP", "Keep it at your lips, swing the other end up to the ceiling. Then <b>hold still</b>.");
+    const gHigh = await holdStill("up", gLow, run); if (!gHigh) return;
+    applyCal({ gLow, gHigh });
+    try { localStorage.setItem("fluteparty.cal", JSON.stringify({ gLow, gHigh })); } catch {}
+    await sleep(FAST ? 50 : 350); if (run !== setupRun) return;
+
+    picMode = "blow"; arrow(null);
+    setStep(2, "Now BLOW 🌬️", "Point it straight ahead and blow across the bottom edge, like blowing over a bottle.");
+    $("ringWrap").classList.add("hidden"); $("blowMeter").classList.remove("hidden");
+    let onMs = 0, last = now(), skipped = false;
+    const t0 = now();
+    $("skipBlow").onclick = () => { skipped = true; };
+    while (onMs < BLOW_MS && !skipped) {
+      await sleep(30);
+      if (run !== setupRun) return;
+      const t = now();
+      if (s.breath.on && micOK()) onMs += t - last;
+      last = t;
+      $("blowMeter").firstElementChild.style.width = (s.breath.on ? Math.max(15, s.breath.level * 100) : 0).toFixed(0) + "%";
+      if (humming()) $("suHint").innerHTML = "<b style='color:var(--warn)'>That sounds like humming.</b> Just blow air, no voice.";
+      if (t - t0 > 7000) { $("suTips").classList.remove("hidden"); $("skipBlow").classList.remove("hidden"); $("pic").classList.add("hidden"); }
+    }
+    $("blowMeter").classList.add("hidden"); $("suTips").classList.add("hidden"); $("skipBlow").classList.add("hidden"); $("pic").classList.remove("hidden");
+    if (!skipped) {
+      document.querySelectorAll(".dots i").forEach((d) => { d.className = "done"; });
+      $("suTitle").textContent = "That's you!"; $("suHint").innerHTML = "Listen: you're playing on the big screen.";
+      $("yay").classList.remove("hidden");
+      try { navigator.vibrate && navigator.vibrate(60); } catch {}
+      await sleep(FAST ? 200 : 1600); if (run !== setupRun) return;
+    }
+    goPlay();
+  }
+  $("redo").onclick = () => runSetup();
+
+  // ---------- play ----------
+  function goPlay() {
+    playing = true;
+    $("ladder").innerHTML = Array.from({ length: STEPS }, (_, i) => `<div class="n">${nameOf(i)}</div>`).join("") +
+      '<div class="mk"></div><div class="lab" style="top:0">high ⬆</div><div class="lab" style="bottom:0">low ⬇</div>';
+    show("sPlay");
+  }
+
+  function draw() {
+    const st = link.state(), ok = micOK();
+    $("net").className = st === "ok" ? "ok" : st === "nostage" ? "bad" : "";
+    $("netTxt").textContent = st === "ok" ? "on the big screen" : st === "nostage" ? "big screen not found" : "connecting…";
+    if (!playing) return;
+    $("micWarn").classList.toggle("hidden", ok || !mic);
+    const on = s.breath.on && ok && step != null;
+    $("pNote").textContent = step == null ? "–" : nameOf(step);
+    $("pNote").classList.toggle("on", on);
+    const cells = $("ladder").querySelectorAll(".n");
+    cells.forEach((c, i) => { c.classList.toggle("cur", step === i); c.classList.toggle("on", step === i && on); });
+    const mk = $("ladder").querySelector(".mk");
+    if (tilt && cal) { const f = Math.max(0, Math.min(1, tilt.pos / cal.span)); mk.style.top = ((1 - f) * 100).toFixed(1) + "%"; mk.style.display = ""; }
+    else mk.style.display = "none";
+    const me = window.__me, c = me ? me.c : "#5aa8ff";
+    $("sPlay").style.background = on ? `radial-gradient(ellipse at 40% 45%, ${c}${Math.round(30 + s.breath.level * 60).toString(16).padStart(2, "0")}, transparent 70%)` : "";
+    let hint = "";
+    if (!ok) hint = "";
+    else if (st === "nostage") hint = "<span style='color:var(--warn)'>Can't find the big screen. Is it still open?</span>";
+    else if (st === "connecting") hint = "Connecting to the big screen…";
+    else if (humming()) hint = "<span style='color:var(--warn)'>🚫 No humming or talking. Just blow air.</span>";
+    else if (on) hint = "🎶 You're playing! Point up or down for other notes.";
+    else if (now() - lastOnMs > 3000) hint = "🌬️ Blow across the bottom edge";
+    else hint = "&nbsp;";
+    if ($("pHint").innerHTML !== hint) $("pHint").innerHTML = hint;
+  }
+})();
+</script>
+</body>
+</html>
