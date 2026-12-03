@@ -31,7 +31,8 @@ function serve(port) {
   const check = (ok, what) => { console.log((ok ? "PASS " : "FAIL ") + what); if (!ok) failed++; };
   const PHONE = { width: 390, height: 844, mobile: true, dpr: 2 };
   const pages = [];
-  const player = (stage, label) => `[...window.__stage.players.values()].find((p) => p.label === ${JSON.stringify(label)})`;
+  // the typed name is kept for the host's log only (the screen shows the animal), so find the player by it
+  const player = (stage, name) => `[...window.__stage.players.values()].find((p) => p.name === ${JSON.stringify(name)})`;
   try {
     // ---- big screen ----
     const stage = await chrome.page(base, { width: 1920, height: 1080 }); pages.push(stage);
@@ -63,8 +64,8 @@ function serve(port) {
     await ph1.shot(path.join(out, "5-phone-blow.png"));
     check(await ph1.until(`window.__screen === "sPlay"`, 8000), "blowing finishes the setup and opens the play screen");
     check(await ph1.until(`window.__link.state() === "ok"`, 20000), "phone reaches the big screen through the relay");
-    check(await stage.until(`!!${player(stage, "Sam")}`, 8000), "the big screen shows a tile with the player's name");
-    check(await ph1.until(`window.__me && window.__me.a === "Sam" && !!window.__me.e && !!window.__me.c`, 6000), "the phone gets its animal and colour from the big screen");
+    check(await stage.until(`!!${player(stage, "Sam")}`, 8000), "the big screen has the player (the typed name is kept for the log)");
+    check(await ph1.until(`window.__me && !!window.__me.a && window.__me.a !== "Sam" && !!window.__me.e && !!window.__me.c`, 6000), "the phone gets its animal and colour from the big screen (no name shown)");
     await ph1.js("window.__turn = 2");
     check(await stage.until(`(() => { const p = ${player(stage, "Sam")}; return p && p.last && p.last.step === 0; })()`, 6000), "pointing down plays the lowest note");
     await ph1.js("window.__turn = 46");

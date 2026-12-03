@@ -1,0 +1,80 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>flute party: simulated phones</title></head>
+<body><pre id="out">starting…</pre>
+<!-- N simulated phones (fakeflute.js) joining a real stage's room through the real public relay, for tests/run_load.py.
+     ?room=ABCDE&n=50&join=40&secs=60&legacy=0
+       join   seconds over which most phones join (one at a time, like a room filling up)
+       secs   seconds to keep playing once they have joined; late joiners and leavers happen in this time
+       legacy 1 = the old fixed send rates (before the room-size send plan), for comparison
+     Mix: network good 45% / slow 35% / terrible 20%; 10% never play (stuck in setup); 15% join late; 10% leave
+     (half close the page, half just vanish). Truth (who is really blowing) goes to the stage page over a
+     BroadcastChannel; results in window.__result. -->
+<script src="../relay.js"></script>
+<script src="fakeflute.js"></script>
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+const ROOM = Relay.cleanRoom(q.get("room")), N = +q.get("n") || 20, JOIN = +q.get("join") || 40, SECS = +q.get("secs") || 60;
+const LEGACY = q.get("legacy") === "1";
+const bc = new BroadcastChannel("flute-load");
+const out = document.getElementById("out");
+const show = (o) => { window.__result = o; out.textContent = JSON.stringify(o, null, 1); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const phones = [];
+const onTruth = (id, on) => bc.postMessage({ type: "tr", id, on, t: Date.now() });
+
+function make(i) {
+  const r = Math.random();
+  const profile = r < 0.45 ? "good" : r < 0.8 ? "slow" : "terrible";
+  const behavior = i % 10 === 3 ? "lurker" : "player";
+  const p = new FakeFlute({ room: ROOM, profile, behavior, legacy: LEGACY, name: i % 3 === 0 ? "" : "Guest" + (100 + i) + "x", onTruth });
+  phones.push(p);
+  bc.postMessage({ type: "reg", id: p.id, profile, behavior, name: p.o.name });
+  return p;
+}
+
+// one 20 ms loop drives every phone's sensors and ticks (like each phone's own timers)
+setInterval(() => { const t = performance.now(); for (const p of phones) { try { p.sense(t); } catch (e) { console.error(e); } } }, 20);
+
+(async () => {
+  if (!ROOM) return show({ phase: "error", error: "no room" });
+  const nLate = Math.round(N * 0.15), nEarly = N - nLate;
+  const t0 = performance.now();
+  bc.postMessage({ type: "start", n: N, legacy: LEGACY, t: Date.now() });
+  for (let i = 0; i < nEarly; i++) {
+    make(i).begin();
+    show({ phase: "joining", made: phones.length, of: N, connected: phones.filter((p) => p.c && p.c.open).length });
+    await sleep((JOIN * 1000) / nEarly);
+  }
+  bc.postMessage({ type: "full", t: Date.now() });
+  const tFull = performance.now(), leavers = phones.filter((p, i) => i % 10 === 6);
+  const events = [];
+  for (let i = 0; i < nLate; i++) events.push({ at: U01() * SECS * 0.7 * 1000, f: () => make(nEarly + i).begin() });
+  leavers.forEach((p, k) => events.push({ at: (0.2 + U01() * 0.6) * SECS * 1000, f: () => p.leave(k % 2 === 0) }));
+  events.sort((a, b) => a.at - b.at);
+  while (performance.now() - tFull < SECS * 1000) {
+    const el = performance.now() - tFull;
+    while (events.length && events[0].at <= el) events.shift().f();
+    show({ phase: "playing", t: Math.round(el / 1000), of: SECS, phones: phones.length, connected: phones.filter((p) => p.c && p.c.open).length });
+    await sleep(500);
+  }
+  // end: everyone stops, then wait for the network to drain before counting
+  const connectedAtEnd = phones.filter((p) => p.c && p.c.open).length;
+  bc.postMessage({ type: "end", t: Date.now() });
+  for (const p of phones) p.started = false;
+  for (const p of phones) if (p.truth) { p.truth = false; onTruth(p.id, false); }
+  await sleep(9000);
+  const per = {};
+  const tot = { gen: 0, sent: 0, failed: 0, connects: 0, connectFails: 0, drops: 0, stalls: 0, pongs: 0, sentS: 0, sentPing: 0 };
+  for (const p of phones) {
+    per[p.id] = { profile: p.o.profile, behavior: p.o.behavior, left: p.left, ...p.stats, rtt: p.rtt, me: p.me ? p.me.a : null, roomSize: p.roomSize };
+    for (const k in tot) tot[k] += p.stats[k];
+  }
+  const names = phones.map((p) => p.o.name).filter(Boolean);
+  const res = { phase: "done", legacy: LEGACY, n: N, made: phones.length, connectedAtEnd, totals: tot, per, names,
+    gotAnimal: phones.filter((p) => p.me).length, secs: Math.round((performance.now() - t0) / 1000) };
+  for (const p of phones) p.leave(true);
+  show(res);
+})().catch((e) => show({ phase: "error", error: String(e && e.stack || e) }));
+function U01() { return Math.random(); }
+</script></body></html>

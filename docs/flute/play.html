@@ -104,7 +104,7 @@
       <div class="rule no"><span class="ic">🚫</span><span><b>Don't hum, sing or talk</b> into it. It only hears air.</span></div>
       <div class="rule no"><span class="ic">🚫</span><span><b>Don't cover the bottom edge</b> with your fingers, and keep this page open.</span></div>
     </div>
-    <div class="lbl">Your name on the big screen (optional)</div>
+    <div class="lbl">Your name (optional: the big screen shows your animal, not your name)</div>
     <input type="text" id="name" placeholder="e.g. Sam" maxlength="16" autocomplete="off">
     <div class="spacer"></div>
     <button id="start" class="go">Let's go</button>
@@ -170,6 +170,7 @@
       </ul>
     </details>
     <div class="row"><button id="redo">Redo the 10-second setup</button></div>
+    <div class="small" id="ver"></div>
   </section>
 
   <section id="sError" class="hidden">
@@ -200,7 +201,7 @@
   const s = { g: null, gs: null, breath: { on: false, level: 0 } };
   const smoother = new C.VecSmoother(40);
   let cal = null, stepper = null, tilt = null, step = null, mic = null, feats = null, det = null;
-  let lastOnMs = -1e9, lastSend = 0, setupRun = 0, playing = false;
+  let lastOnMs = -1e9, lastSend = 0, setupRun = 0, playing = false, held = false;
   const voice = [];                                 // last ~1 s of frames: loud but voice-like (humming, talking)
   try { cal = JSON.parse(localStorage.getItem("fluteparty.cal") || "null"); } catch {}
   const now = () => performance.now();
@@ -227,6 +228,7 @@
     return;
   }
   try { $("name").value = localStorage.getItem("fp.name") || ""; } catch {}
+  $("ver").textContent = "Flute party " + (Relay.VERSION || "");
   show("sWelcome");
 
   // ---------- start: permissions, sensors, mic ----------
@@ -298,20 +300,26 @@
   document.addEventListener("click", fixMic, true);
 
   // ---------- stream to the big screen ----------
-  // 25 a second while blowing (and just after), 4 a second when quiet, and straight away when the note or breath changes.
+  // Straight away when the note or breath changes, steadily while blowing (and just after), slowly when quiet.
+  // How often depends on the room size (link.plan(), see Relay.sendPlan): with a few phones 25 a second while
+  // blowing and 4 when quiet, with 50+ phones 5 a second while blowing and 1 when quiet, so a crowd doesn't
+  // swamp the free relay. A change that comes too soon after the last message is held and goes out on the next tick.
+  // iv tells the big screen when to expect the next message, so it knows how long to wait before silencing us.
   const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
   function send(urgent) {
-    const t = now();
-    if (urgent && t - lastSend < 15) return;
-    lastSend = t;
+    const t = now(), P = link.plan();
+    if (urgent && t - lastSend < P.urgent) { held = true; return; }
+    lastSend = t; held = false;
     const on = s.breath.on && micOK() && step != null;
     if (on) lastOnMs = t;
     link.send({ t: "s", midi: step == null ? null : C.noteFor(step, SCALE), step, scale: SCALE, rollMode: "vibrato",
-      on, level: on ? r2(s.breath.level) : 0, off: tilt && r2(tilt.off), pos: tilt && cal ? r2(tilt.pos / cal.span) : null, rtt: link.rtt });
+      on, level: on ? r2(s.breath.level) : 0, off: tilt && r2(tilt.off), pos: tilt && cal ? r2(tilt.pos / cal.span) : null, rtt: link.rtt,
+      iv: on || t - lastOnMs < 400 ? P.play : P.idle });
   }
   function tick() {
-    const t = now();
-    if (s.breath.on || t - lastOnMs < 400 || t - lastSend >= 250) send(false);
+    const t = now(), P = link.plan(), since = t - lastSend;
+    if (held && since >= P.urgent) send(false);
+    else if (s.breath.on || t - lastOnMs < 400 ? since >= P.play - 5 : since >= P.idle) send(false);
   }
 
   function applyCal(c) {

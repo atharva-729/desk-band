@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>flute party: log test</title></head>
+<body><pre id="out">running…</pre>
+<!-- Checks log.js (the big screen's log): the size cap, surviving a reload, the flood guard, and never throwing when
+     storage is full or missing. Open in Chrome, or headless:
+     chrome --headless=new --disable-gpu --allow-file-access-from-files --dump-dom file:///.../docs/flute/tests/log-test.html
+     The page ends with "ALL PASS" or lists what failed. -->
+<script src="../log.js"></script>
+<script>
+"use strict";
+const lines = [];
+let failed = 0;
+const check = (ok, what) => { lines.push((ok ? "PASS " : "FAIL ") + what); if (!ok) failed++; };
+try {
+  for (const k of Object.keys(localStorage)) if (k.startsWith("fluteparty.log.")) localStorage.removeItem(k);
+
+  // 1. cap: 12 000 entries -> at most 5000 kept in storage, the newest ones, in order
+  let L = new FluteLog();
+  const t0 = performance.now();
+  for (let i = 0; i < 12000; i++) L.add("stats", { i, players: 100, note: "x".repeat(40) }, true);
+  const addMs = (performance.now() - t0) / 12000;
+  L.flush();
+  check(L.entries.length <= 5200, `memory capped (${L.entries.length} entries)`);
+  check(addMs < 0.05, `adding is cheap (${(addMs * 1000).toFixed(1)} µs each)`);
+  const keys = Object.keys(localStorage).filter((k) => k.startsWith("fluteparty.log."));
+  check(keys.length <= 10, `at most 10 storage chunks (${keys.length})`);
+  const chars = keys.reduce((a, k) => a + localStorage.getItem(k).length, 0);
+  check(chars < 1500000, `storage stays small (${Math.round(chars / 1024)} K characters)`);
+  const f0 = performance.now(); L.add("x", {}, true); L.flush(); const flushMs = performance.now() - f0;
+  check(flushMs < 20, `one save is quick (${flushMs.toFixed(1)} ms)`);
+
+  // 2. a reload picks the log back up and carries on numbering
+  clearInterval(L.timer);
+  const L2 = new FluteLog();
+  check(L2.entries.length >= 4500 && L2.entries.length <= 5000, `reload keeps the last ~5000 (${L2.entries.length})`);
+  check(L2.entries[L2.entries.length - 1].i === undefined && L2.entries[L2.entries.length - 2].i === 11999, "reload keeps the newest entries");
+  let ordered = true; for (let i = 1; i < L2.entries.length; i++) if (L2.entries[i]["#"] <= L2.entries[i - 1]["#"]) ordered = false;
+  check(ordered, "entries come back in order");
+  L2.add("start", { v: 1 }, true);
+  check(L2.entries[L2.entries.length - 1]["#"] === L.n, "numbering continues after a reload");
+  check(L2.session !== L.session, "each page load has its own session id");
+
+  // 3. flood guard: a burst of ordinary events is thinned (counted), important ones always go in
+  const L3 = new FluteLog(); clearInterval(L3.timer);
+  const before = L3.entries.length;
+  for (let i = 0; i < 2000; i++) L3.add("quiet", { i });
+  const kept = L3.entries.length - before;
+  check(kept <= 310 && L3.dropped >= 1690, `a burst of 2000 keeps ~300, counts the rest (${kept} kept, ${L3.dropped} thinned)`);
+  L3.add("stats", { ok: 1 }, true);
+  check(L3.entries[L3.entries.length - 1].ev === "stats", "important entries are never thinned");
+
+  // 4. storage full or broken: nothing throws, memory still works
+  const real = Storage.prototype.setItem;
+  Storage.prototype.setItem = function () { throw new DOMException("full", "QuotaExceededError"); };
+  let threw = false;
+  try { L3.add("join", { id: "a" }, true); L3.flush(); L3.add("join", { id: "b" }, true); L3.flush(); } catch { threw = true; }
+  Storage.prototype.setItem = real;
+  check(!threw && L3.stored === false && L3.entries[L3.entries.length - 1].id === "b", "storage full: no error, still logs in memory, says so");
+  threw = false;
+  try { L3.add("x", { circular: (() => { const o = {}; o.o = o; return o; })() }, true); L3.text(); L3.flush(); } catch { threw = true; }
+  check(!threw, "an entry that can't be turned into JSON doesn't break anything");
+
+  // 5. the download text is JSON lines
+  const txt = L2.text().trim().split("\n");
+  let okJson = true; for (const l of txt) { try { JSON.parse(l); } catch { okJson = false; } }
+  check(okJson && txt.length === L2.entries.length, `download is one JSON object per line (${txt.length} lines)`);
+
+  for (const k of Object.keys(localStorage)) if (k.startsWith("fluteparty.log.")) localStorage.removeItem(k);
+} catch (e) { check(false, "exception: " + (e && e.stack || e)); }
+lines.push(failed ? `${failed} FAILED` : "ALL PASS");
+document.getElementById("out").textContent = lines.join("\n");
+</script></body></html>

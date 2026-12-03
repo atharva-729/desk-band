@@ -57,6 +57,7 @@
         else if (was && this.onclose) this.onclose();
       };
       ws.onmessage = (ev) => {
+        this.lastRx = Date.now();
         const add = new Uint8Array(ev.data), b = new Uint8Array(this.buf.length + add.length);
         b.set(this.buf); b.set(add, this.buf.length); this.buf = b;
         for (;;) {
@@ -66,7 +67,12 @@
             clearTimeout(timer);
             if (p.body[1] !== 0) return fail("broker refused (code " + p.body[1] + ")");
             settled = true; this.open = true;
-            this.pinger = setInterval(() => this._send(new Uint8Array([0xc0, 0])), (this.o.keepalive * 1000) / 2);
+            // Keep-alive ping every keepalive/2. If nothing at all has come back for 1.5 x keepalive, the link is
+            // dead without having said so (Wi-Fi gone, half-open socket): give up on it so onclose can reconnect.
+            this.pinger = setInterval(() => {
+              if (Date.now() - this.lastRx > this.o.keepalive * 1500) return this.drop();
+              this._send(new Uint8Array([0xc0, 0]));
+            }, (this.o.keepalive * 1000) / 2);
             resolve(this);
           } else if (p.type === 3) this._publishIn(p);
         }
@@ -109,6 +115,14 @@
   Mqtt.prototype.publish = function (topic, payload) {
     return this._send(packet(0x30, [str(topic), enc.encode(typeof payload === "string" ? payload : JSON.stringify(payload))]));
   };
+  // Drop a link that has stopped answering: like a lost connection (onclose fires once), but without waiting for
+  // the socket to agree it is closed.
+  Mqtt.prototype.drop = function () {
+    const ws = this.ws, was = this.open;
+    this.open = false; clearInterval(this.pinger);
+    if (ws) { ws.onclose = ws.onmessage = ws.onerror = null; try { ws.close(); } catch {} }
+    if (was && this.onclose) { try { this.onclose(); } catch (e) { console.error(e); } }
+  };
   Mqtt.prototype.close = function () {
     this.open = false; clearInterval(this.pinger);
     try { this._send(new Uint8Array([0xe0, 0])); this.ws.close(); } catch {}
@@ -136,7 +150,23 @@
     throw last || new Error("no broker reachable");
   }
 
-  const api = { Mqtt, BROKERS, PREFIX, newRoom, cleanRoom, topics, newId, connectAny };
+  // How often a phone sends, in a room of n phones (the stage says n in its heartbeat). Every phone's messages go
+  // through one free public broker into one stage page, so the per-phone rate falls as the room grows:
+  //   play    ms between updates while blowing (and just after): 40 (25 a second) up to 10 phones, 200 (5 a second) from 50
+  //   idle    ms between "still here" updates when not blowing: 250 up to 10 phones, 1000 from 40
+  //   urgent  shortest gap for an instant update when the note or breath changes (a held-back change goes out next):
+  //           24 ms up to 10 phones, 80 ms from 50
+  //   ping    ms between round-trip pings: 2000 up to 40 phones, 5000 from 100
+  // At 100 phones with half of them blowing: about 320 messages a second into the stage (it was about 1450).
+  function sendPlan(n) {
+    n = Math.max(1, Math.min(1000, +n || 1));
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
+    const play = clamp(4 * n, 40, 200);
+    return { play, idle: clamp(25 * n, 250, 1000), urgent: clamp(play * 0.4, 15, 80), ping: clamp(50 * n, 2000, 5000) };
+  }
+  const VERSION = "v1.1";   // shown on the big screen and sent by phones, so a stale cached copy is easy to spot
+
+  const api = { Mqtt, BROKERS, PREFIX, VERSION, newRoom, cleanRoom, topics, newId, connectAny, sendPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Relay = api;
 })(typeof window !== "undefined" ? window : globalThis);
